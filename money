@@ -1,0 +1,465 @@
+import { useState, useEffect, useRef } from "react";
+
+const COLORS = {
+  bg: "#0a0e1a", surface: "#111827", card: "#161f2e", border: "#1e2d42",
+  gold: "#c9a84c", goldLight: "#e8c96d", goldDim: "#7a6330",
+  teal: "#2dd4bf", red: "#f87171", green: "#4ade80",
+  text: "#e8edf5", muted: "#6b7a99", accent: "#1a2a42",
+};
+const FONT = `'Playfair Display', Georgia, serif`;
+const BODY = `'DM Sans', 'Segoe UI', sans-serif`;
+
+function fmtFull(n) {
+  return (n < 0 ? "−₹" : "₹") + Math.abs(n).toLocaleString("en-IN");
+}
+
+const style = `
+  @import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;600;700&family=DM+Sans:wght@300;400;500;600&display=swap');
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: ${COLORS.bg}; color: ${COLORS.text}; font-family: ${BODY}; }
+  ::-webkit-scrollbar { width: 4px; } ::-webkit-scrollbar-track { background: ${COLORS.bg}; }
+  ::-webkit-scrollbar-thumb { background: ${COLORS.border}; border-radius: 2px; }
+  .app { min-height: 100vh; background: ${COLORS.bg}; }
+  .noise { position: fixed; inset: 0; pointer-events: none; z-index: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E"); }
+  .glow { position: fixed; top: -200px; right: -100px; width: 600px; height: 600px; border-radius: 50%;
+    background: radial-gradient(circle, rgba(201,168,76,0.06) 0%, transparent 70%); pointer-events: none; z-index: 0; }
+  .glow2 { position: fixed; bottom: -200px; left: -100px; width: 500px; height: 500px; border-radius: 50%;
+    background: radial-gradient(circle, rgba(45,212,191,0.05) 0%, transparent 70%); pointer-events: none; z-index: 0; }
+  .header { display: flex; align-items: center; justify-content: space-between; padding: 20px 32px;
+    border-bottom: 1px solid ${COLORS.border}; position: relative; z-index: 10; }
+  .logo { font-family: ${FONT}; font-size: 22px; font-weight: 700; color: ${COLORS.gold}; letter-spacing: 0.5px; }
+  .logo span { color: ${COLORS.text}; font-weight: 400; }
+  .header-right { display: flex; align-items: center; gap: 16px; }
+  .avatar { width: 36px; height: 36px; border-radius: 50%; background: linear-gradient(135deg, ${COLORS.goldDim}, ${COLORS.gold});
+    display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 600; color: #0a0e1a; cursor: pointer; }
+  .date-badge { font-size: 12px; color: ${COLORS.muted}; background: ${COLORS.card}; padding: 6px 12px; border-radius: 20px; border: 1px solid ${COLORS.border}; }
+  .nav { display: flex; gap: 4px; padding: 16px 32px 0; border-bottom: 1px solid ${COLORS.border}; position: relative; z-index: 10; overflow-x: auto; }
+  .nav-btn { padding: 10px 20px; border: none; background: none; color: ${COLORS.muted}; font-family: ${BODY};
+    font-size: 14px; font-weight: 500; cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px;
+    transition: all 0.2s; white-space: nowrap; letter-spacing: 0.3px; }
+  .nav-btn:hover { color: ${COLORS.text}; }
+  .nav-btn.active { color: ${COLORS.gold}; border-bottom-color: ${COLORS.gold}; }
+  .main { padding: 28px 32px; position: relative; z-index: 1; max-width: 1200px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-bottom: 24px; }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 24px; }
+  .grid-12 { display: grid; grid-template-columns: 1.2fr 1fr; gap: 20px; }
+  .card { background: ${COLORS.card}; border: 1px solid ${COLORS.border}; border-radius: 16px; padding: 22px; position: relative; overflow: hidden; }
+  .card::before { content: ''; position: absolute; inset: 0; border-radius: 16px;
+    background: linear-gradient(135deg, rgba(201,168,76,0.03) 0%, transparent 60%); pointer-events: none; }
+  .card-sm { padding: 18px; }
+  .card-label { font-size: 11px; font-weight: 600; letter-spacing: 1.2px; text-transform: uppercase; color: ${COLORS.muted}; margin-bottom: 8px; }
+  .card-value { font-family: ${FONT}; font-size: 28px; font-weight: 700; color: ${COLORS.text}; }
+  .card-value-sm { font-size: 20px; }
+  .card-sub { font-size: 12px; color: ${COLORS.muted}; margin-top: 6px; display: flex; align-items: center; gap: 6px; }
+  .up { color: ${COLORS.green}; } .down { color: ${COLORS.red}; }
+  .gold-text { color: ${COLORS.gold}; } .teal-text { color: ${COLORS.teal}; }
+  .section-title { font-family: ${FONT}; font-size: 18px; font-weight: 600; color: ${COLORS.text}; margin-bottom: 16px; display: flex; align-items: center; gap: 10px; }
+  .section-title::after { content: ''; flex: 1; height: 1px; background: ${COLORS.border}; }
+  .badge { display: inline-block; padding: 3px 10px; border-radius: 20px; font-size: 11px; font-weight: 600; }
+  .badge-green { background: rgba(74,222,128,0.1); color: ${COLORS.green}; }
+  .badge-red { background: rgba(248,113,113,0.1); color: ${COLORS.red}; }
+  .badge-gold { background: rgba(201,168,76,0.1); color: ${COLORS.gold}; }
+  .badge-teal { background: rgba(45,212,191,0.1); color: ${COLORS.teal}; }
+  .budget-item { margin-bottom: 16px; }
+  .budget-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+  .budget-cat { font-size: 13px; font-weight: 500; color: ${COLORS.text}; display: flex; align-items: center; gap: 8px; }
+  .budget-cat-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+  .budget-amounts { font-size: 12px; color: ${COLORS.muted}; }
+  .bar-bg { height: 6px; background: ${COLORS.accent}; border-radius: 3px; overflow: hidden; }
+  .bar-fill { height: 100%; border-radius: 3px; transition: width 1s ease; }
+  .tx-list { display: flex; flex-direction: column; gap: 10px; }
+  .tx-item { display: flex; align-items: center; gap: 12px; padding: 12px; background: ${COLORS.surface}; border-radius: 10px; border: 1px solid ${COLORS.border}; transition: border-color 0.2s; }
+  .tx-item:hover { border-color: ${COLORS.goldDim}; }
+  .tx-icon { width: 38px; height: 38px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 18px; flex-shrink: 0; }
+  .tx-info { flex: 1; }
+  .tx-name { font-size: 13px; font-weight: 500; color: ${COLORS.text}; }
+  .tx-date { font-size: 11px; color: ${COLORS.muted}; margin-top: 2px; }
+  .tx-amount { font-size: 14px; font-weight: 600; font-family: ${FONT}; }
+  .tx-method { font-size: 10px; color: ${COLORS.muted}; background: ${COLORS.accent}; padding: 2px 7px; border-radius: 4px; margin-left: 4px; }
+  .port-item { display: flex; align-items: center; gap: 12px; padding: 14px 0; border-bottom: 1px solid ${COLORS.border}; }
+  .port-item:last-child { border-bottom: none; }
+  .port-ticker { font-family: ${FONT}; font-size: 13px; font-weight: 700; color: ${COLORS.gold}; width: 72px; }
+  .port-info { flex: 1; }
+  .port-name { font-size: 13px; color: ${COLORS.text}; font-weight: 500; }
+  .port-shares { font-size: 11px; color: ${COLORS.muted}; margin-top: 2px; }
+  .port-right { text-align: right; }
+  .port-value { font-size: 14px; font-weight: 600; font-family: ${FONT}; color: ${COLORS.text}; }
+  .port-change { font-size: 12px; margin-top: 2px; }
+  .donut-wrap { display: flex; align-items: center; gap: 24px; }
+  .legend { display: flex; flex-direction: column; gap: 10px; }
+  .legend-item { display: flex; align-items: center; gap: 8px; font-size: 12px; }
+  .legend-dot { width: 10px; height: 10px; border-radius: 2px; flex-shrink: 0; }
+  .lit-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
+  .lit-card { background: ${COLORS.card}; border: 1px solid ${COLORS.border}; border-radius: 14px; padding: 20px; cursor: pointer; transition: all 0.25s; }
+  .lit-card:hover { border-color: ${COLORS.gold}; transform: translateY(-2px); }
+  .lit-icon { font-size: 28px; margin-bottom: 12px; }
+  .lit-title { font-family: ${FONT}; font-size: 15px; font-weight: 600; color: ${COLORS.text}; margin-bottom: 8px; }
+  .lit-desc { font-size: 12px; color: ${COLORS.muted}; line-height: 1.6; }
+  .lit-tag { margin-top: 12px; }
+  .tip-box { background: linear-gradient(135deg, rgba(201,168,76,0.08), rgba(201,168,76,0.03));
+    border: 1px solid rgba(201,168,76,0.2); border-radius: 14px; padding: 20px; }
+  .tip-title { font-size: 13px; font-weight: 600; color: ${COLORS.gold}; margin-bottom: 8px; display: flex; align-items: center; gap: 8px; }
+  .tip-text { font-size: 13px; color: ${COLORS.muted}; line-height: 1.7; }
+  .ai-input-wrap { display: flex; gap: 10px; margin-top: 16px; }
+  .ai-input { flex: 1; background: ${COLORS.surface}; border: 1px solid ${COLORS.border}; border-radius: 10px;
+    padding: 12px 16px; color: ${COLORS.text}; font-family: ${BODY}; font-size: 13px; outline: none; }
+  .ai-input:focus { border-color: ${COLORS.goldDim}; }
+  .ai-input::placeholder { color: ${COLORS.muted}; }
+  .ai-btn { padding: 12px 20px; background: linear-gradient(135deg, ${COLORS.goldDim}, ${COLORS.gold});
+    border: none; border-radius: 10px; color: #0a0e1a; font-family: ${BODY}; font-size: 13px; font-weight: 600;
+    cursor: pointer; transition: opacity 0.2s; white-space: nowrap; }
+  .ai-btn:hover { opacity: 0.85; } .ai-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .ai-messages { display: flex; flex-direction: column; gap: 12px; max-height: 300px; overflow-y: auto; }
+  .msg { padding: 12px 16px; border-radius: 12px; font-size: 13px; line-height: 1.6; }
+  .msg-user { background: rgba(201,168,76,0.1); color: ${COLORS.text}; align-self: flex-end; max-width: 80%; border: 1px solid rgba(201,168,76,0.2); }
+  .msg-ai { background: ${COLORS.surface}; color: ${COLORS.muted}; border: 1px solid ${COLORS.border}; max-width: 90%; }
+  .msg-ai strong { color: ${COLORS.text}; }
+  .typing { display: flex; gap: 4px; padding: 4px 0; }
+  .typing span { width: 6px; height: 6px; background: ${COLORS.muted}; border-radius: 50%; animation: bounce 1.2s infinite; }
+  .typing span:nth-child(2) { animation-delay: 0.2s; } .typing span:nth-child(3) { animation-delay: 0.4s; }
+  @keyframes bounce { 0%,80%,100% { transform: translateY(0); } 40% { transform: translateY(-6px); } }
+  .progress-ring { transform: rotate(-90deg); }
+  @media (max-width: 768px) {
+    .header { padding: 16px 18px; } .nav { padding: 12px 18px 0; } .main { padding: 20px 18px; }
+    .grid-3, .grid-2, .grid-12 { grid-template-columns: 1fr; }
+    .lit-grid { grid-template-columns: 1fr; }
+  }
+`;
+
+const accounts = [
+  { label: "Total Net Worth", value: "₹28.64 L", change: "+₹64,200", pct: "+2.3%", up: true },
+  { label: "Monthly Cash Flow", value: "+₹42,800", change: "vs last month", pct: "+18%", up: true },
+  { label: "Savings Rate", value: "34%", change: "Goal: 30%", pct: "↑ above goal", up: true },
+];
+
+const budgets = [
+  { cat: "Rent & Housing", spent: 22000, total: 25000, color: "#c9a84c" },
+  { cat: "Groceries & Dining", spent: 8400, total: 7000, color: "#f87171" },
+  { cat: "Transport & Fuel", spent: 3200, total: 4500, color: "#2dd4bf" },
+  { cat: "OTT & Entertainment", spent: 1100, total: 2000, color: "#a78bfa" },
+  { cat: "Health & Medicine", spent: 1800, total: 2000, color: "#4ade80" },
+  { cat: "Shopping & Lifestyle", spent: 5400, total: 6000, color: "#fb923c" },
+];
+
+const transactions = [
+  { icon: "🛒", name: "BigBasket Order", date: "15 Apr 2026", amount: -1840, cat: "Groceries", method: "UPI" },
+  { icon: "💼", name: "Salary Credit — Infosys", date: "1 Apr 2026", amount: 125000, cat: "Income", method: "NEFT" },
+  { icon: "🏠", name: "Rent — HDFC Autopay", date: "1 Apr 2026", amount: -22000, cat: "Housing", method: "Auto" },
+  { icon: "🍱", name: "Swiggy Dinner", date: "13 Apr 2026", amount: -420, cat: "Food", method: "UPI" },
+  { icon: "📱", name: "Jio Recharge", date: "10 Apr 2026", amount: -299, cat: "Utilities", method: "UPI" },
+  { icon: "🚇", name: "Metro Card Recharge", date: "12 Apr 2026", amount: -500, cat: "Transport", method: "UPI" },
+];
+
+const portfolio = [
+  { ticker: "RELIANCE", name: "Reliance Industries", shares: "12 shares", value: "₹3,14,880", change: "+1.4%", up: true },
+  { ticker: "HDFC MF", name: "HDFC Flexi Cap Fund (SIP)", shares: "₹5,000/mo SIP", value: "₹2,84,600", change: "+12.3% XIRR", up: true },
+  { ticker: "TCS", name: "Tata Consultancy Services", shares: "5 shares", value: "₹1,96,500", change: "+0.8%", up: true },
+  { ticker: "GOLDBEES", name: "Nippon India Gold ETF", shares: "80 units", value: "₹74,400", change: "+2.1%", up: true },
+  { ticker: "PPF", name: "Public Provident Fund", shares: "FY 2025–26", value: "₹1,50,000", change: "+7.1% p.a.", up: true },
+];
+
+const allocData = [
+  { label: "Equity MFs", pct: 38, color: "#c9a84c" },
+  { label: "Direct Stocks", pct: 24, color: "#2dd4bf" },
+  { label: "PPF / NPS", pct: 18, color: "#4ade80" },
+  { label: "Gold ETF", pct: 10, color: "#fb923c" },
+  { label: "FD / Cash", pct: 10, color: "#6b7a99" },
+];
+
+const litCards = [
+  { icon: "📈", title: "Power of SIP & Compounding", tag: "Beginner", color: "badge-teal",
+    desc: "₹5,000/month SIP in a Nifty 50 index fund at ~12% CAGR grows to over ₹1.76 Cr in 20 years. Starting at 25 beats starting at 35 by crores." },
+  { icon: "🛡️", title: "Emergency Fund in India", tag: "Essential", color: "badge-gold",
+    desc: "Keep 3–6 months of expenses in a liquid fund or high-yield savings account — not an FD. Mirae Liquid Fund or SBI Savings give better returns than a regular savings account." },
+  { icon: "🏦", title: "Section 80C Tax Strategy", tag: "Intermediate", color: "badge-green",
+    desc: "Max out ₹1.5L under 80C: ELSS funds beat PPF on returns with only 3-yr lock-in vs 15 yrs. Add NPS under 80CCD for an extra ₹50,000 deduction on top." },
+  { icon: "🎯", title: "New Tax Regime vs Old", tag: "Intermediate", color: "badge-teal",
+    desc: "For income above ₹15L with HRA, home loan & 80C deductions, the old regime often wins. Below ₹7L, the new regime is almost always better — recalculate every April." },
+];
+
+function DonutChart({ data }) {
+  const size = 120, r = 48, cx = 60, cy = 60, circ = 2 * Math.PI * r;
+  let off = 0;
+  const segs = data.map(d => { const s = { ...d, off, len: (d.pct / 100) * circ }; off += s.len; return s; });
+  return (
+    <div className="donut-wrap">
+      <svg width={size} height={size} style={{ flexShrink: 0 }}>
+        <circle cx={cx} cy={cy} r={r} fill="none" stroke={COLORS.accent} strokeWidth="14" />
+        {segs.map((s, i) => (
+          <circle key={i} className="progress-ring" cx={cx} cy={cy} r={r} fill="none"
+            stroke={s.color} strokeWidth="14"
+            strokeDasharray={`${s.len - 2} ${circ - s.len + 2}`}
+            strokeDashoffset={-s.off} />
+        ))}
+        <text x={cx} y={cy - 4} textAnchor="middle" fill={COLORS.gold} fontSize="12" fontWeight="700" fontFamily={FONT}>8.24 L</text>
+        <text x={cx} y={cy + 12} textAnchor="middle" fill={COLORS.muted} fontSize="9" fontFamily={BODY}>invested</text>
+      </svg>
+      <div className="legend">
+        {data.map((d, i) => (
+          <div key={i} className="legend-item">
+            <div className="legend-dot" style={{ background: d.color }} />
+            <span style={{ color: COLORS.muted }}>{d.label}</span>
+            <span style={{ color: COLORS.text, fontWeight: 600, marginLeft: "auto", paddingLeft: 8 }}>{d.pct}%</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+const TABS = ["Dashboard", "Budget", "Investments", "Guidance"];
+
+function Dashboard() {
+  return (
+    <>
+      <div className="grid-3">
+        {accounts.map((a, i) => (
+          <div key={i} className="card card-sm">
+            <div className="card-label">{a.label}</div>
+            <div className="card-value card-value-sm">{a.value}</div>
+            <div className="card-sub"><span className={a.up ? "up" : "down"}>{a.pct}</span><span>{a.change}</span></div>
+          </div>
+        ))}
+      </div>
+      <div className="grid-12">
+        <div>
+          <div className="section-title">Recent Transactions</div>
+          <div className="tx-list">
+            {transactions.map((tx, i) => (
+              <div key={i} className="tx-item">
+                <div className="tx-icon" style={{ background: tx.amount > 0 ? "rgba(74,222,128,0.1)" : "rgba(201,168,76,0.08)" }}>{tx.icon}</div>
+                <div className="tx-info">
+                  <div className="tx-name">{tx.name} <span className="tx-method">{tx.method}</span></div>
+                  <div className="tx-date">{tx.date} · {tx.cat}</div>
+                </div>
+                <div className="tx-amount" style={{ color: tx.amount > 0 ? COLORS.green : COLORS.text }}>
+                  {tx.amount > 0 ? "+" : ""}{fmtFull(tx.amount)}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+        <div>
+          <div className="section-title">Spending Breakdown</div>
+          <div className="card">
+            {budgets.slice(0, 4).map((b, i) => {
+              const pct = Math.min((b.spent / b.total) * 100, 100);
+              return (
+                <div key={i} className="budget-item">
+                  <div className="budget-row">
+                    <div className="budget-cat"><div className="budget-cat-dot" style={{ background: b.color }} />{b.cat}</div>
+                    <div className="budget-amounts">{fmtFull(b.spent)} / {fmtFull(b.total)}</div>
+                  </div>
+                  <div className="bar-bg"><div className="bar-fill" style={{ width: `${pct}%`, background: pct >= 100 ? COLORS.red : b.color }} /></div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}
+
+function Budget() {
+  const totalSpent = budgets.reduce((a, b) => a + b.spent, 0);
+  const totalBudget = budgets.reduce((a, b) => a + b.total, 0);
+  return (
+    <>
+      <div className="grid-3" style={{ marginBottom: 24 }}>
+        <div className="card card-sm">
+          <div className="card-label">Total Budgeted</div>
+          <div className="card-value card-value-sm gold-text">{fmtFull(totalBudget)}</div>
+          <div className="card-sub">This month's plan</div>
+        </div>
+        <div className="card card-sm">
+          <div className="card-label">Total Spent</div>
+          <div className="card-value card-value-sm">{fmtFull(totalSpent)}</div>
+          <div className="card-sub"><span className={totalSpent > totalBudget ? "down" : "up"}>{((totalSpent / totalBudget) * 100).toFixed(0)}% used</span></div>
+        </div>
+        <div className="card card-sm">
+          <div className="card-label">Remaining</div>
+          <div className="card-value card-value-sm" style={{ color: COLORS.teal }}>{fmtFull(totalBudget - totalSpent)}</div>
+          <div className="card-sub">Keep it up!</div>
+        </div>
+      </div>
+      <div className="section-title">Category Breakdown</div>
+      <div className="card">
+        {budgets.map((b, i) => {
+          const pct = Math.min((b.spent / b.total) * 100, 100);
+          const over = b.spent > b.total;
+          return (
+            <div key={i} className="budget-item" style={{ marginBottom: 20 }}>
+              <div className="budget-row">
+                <div className="budget-cat">
+                  <div className="budget-cat-dot" style={{ background: b.color, width: 10, height: 10 }} />
+                  <span style={{ fontWeight: 500 }}>{b.cat}</span>
+                  {over && <span className="badge badge-red" style={{ marginLeft: 8 }}>Over</span>}
+                </div>
+                <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
+                  <div className="budget-amounts" style={{ fontSize: 13 }}>
+                    <span style={{ color: over ? COLORS.red : COLORS.text, fontWeight: 600 }}>{fmtFull(b.spent)}</span>
+                    <span style={{ color: COLORS.muted }}> / {fmtFull(b.total)}</span>
+                  </div>
+                  <span className={`badge ${over ? "badge-red" : "badge-gold"}`}>{pct.toFixed(0)}%</span>
+                </div>
+              </div>
+              <div className="bar-bg" style={{ height: 8 }}>
+                <div className="bar-fill" style={{ width: `${pct}%`, background: over ? COLORS.red : b.color, height: 8 }} />
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </>
+  );
+}
+
+function Investments() {
+  return (
+    <>
+      <div className="grid-3" style={{ marginBottom: 24 }}>
+        <div className="card card-sm">
+          <div className="card-label">Portfolio Value</div>
+          <div className="card-value card-value-sm gold-text">₹8.24 L</div>
+          <div className="card-sub"><span className="up">+₹24,800</span> this month</div>
+        </div>
+        <div className="card card-sm">
+          <div className="card-label">Overall XIRR</div>
+          <div className="card-value card-value-sm" style={{ color: COLORS.teal }}>+14.2%</div>
+          <div className="card-sub">Since inception</div>
+        </div>
+        <div className="card card-sm">
+          <div className="card-label">80C Utilised</div>
+          <div className="card-value card-value-sm">₹1.50 L</div>
+          <div className="card-sub"><span className="gold-text">●●●●●</span>&nbsp;Maxed out</div>
+        </div>
+      </div>
+      <div className="grid-2">
+        <div>
+          <div className="section-title">Holdings</div>
+          <div className="card">
+            {portfolio.map((p, i) => (
+              <div key={i} className="port-item">
+                <div className="port-ticker">{p.ticker}</div>
+                <div className="port-info">
+                  <div className="port-name">{p.name}</div>
+                  <div className="port-shares">{p.shares}</div>
+                </div>
+                <div className="port-right">
+                  <div className="port-value">{p.value}</div>
+                  <div className={`port-change ${p.up ? "up" : "down"}`}>{p.change}</div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+        <div>
+          <div className="section-title">Asset Allocation</div>
+          <div className="card" style={{ height: "fit-content" }}>
+            <DonutChart data={allocData} />
+          </div>
+          <div style={{ marginTop: 16 }} className="tip-box">
+            <div className="tip-title">💡 Tax Harvesting Alert</div>
+            <div className="tip-text">Your ELSS LTCG has crossed the ₹1L exemption limit. Consider booking profits before 31 March to optimise your tax for FY 2026–27.</div>
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}
+
+function Guidance() {
+  const [messages, setMessages] = useState([
+    { role: "ai", text: "Namaste! 🙏 I'm your AI financial advisor for Indian markets. Ask me about SIP, ELSS, PPF, NPS, tax-saving under 80C/80D, home loans, or any personal finance topic." }
+  ]);
+  const [input, setInput] = useState("");
+  const [loading, setLoading] = useState(false);
+  const bottomRef = useRef(null);
+
+  useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messages, loading]);
+
+  const ask = async () => {
+    const q = input.trim();
+    if (!q || loading) return;
+    setInput("");
+    setMessages(m => [...m, { role: "user", text: q }]);
+    setLoading(true);
+    try {
+      const res = await fetch("https://api.anthropic.com/v1/messages", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model: "claude-sonnet-4-20250514",
+          max_tokens: 1000,
+          system: "You are a friendly, expert personal financial advisor for Indian users. Give practical, actionable advice specific to India — mention relevant instruments like SIP, ELSS, PPF, NPS, FD, Nifty 50 index funds, tax slabs under new vs old regime, Section 80C/80D, HRA, home loan benefits etc. Use ₹ for all amounts and the Indian numbering system (lakhs, crores). Be concise (2–4 short paragraphs). Use plain language. Never recommend specific stocks. Format with line breaks.",
+          messages: [{ role: "user", content: q }]
+        })
+      });
+      const data = await res.json();
+      const text = data.content?.map(c => c.text || "").join("") || "Sorry, I couldn't get a response.";
+      setMessages(m => [...m, { role: "ai", text }]);
+    } catch {
+      setMessages(m => [...m, { role: "ai", text: "Something went wrong. Please try again." }]);
+    }
+    setLoading(false);
+  };
+
+  return (
+    <>
+      <div className="lit-grid" style={{ marginBottom: 24 }}>
+        {litCards.map((c, i) => (
+          <div key={i} className="lit-card">
+            <div className="lit-icon">{c.icon}</div>
+            <div className="lit-title">{c.title}</div>
+            <div className="lit-desc">{c.desc}</div>
+            <div className="lit-tag"><span className={`badge ${c.color}`}>{c.tag}</span></div>
+          </div>
+        ))}
+      </div>
+      <div className="section-title">AI Financial Advisor</div>
+      <div className="card">
+        <div className="ai-messages">
+          {messages.map((m, i) => (
+            <div key={i} className={`msg ${m.role === "user" ? "msg-user" : "msg-ai"}`} style={{ whiteSpace: "pre-line" }}>{m.text}</div>
+          ))}
+          {loading && <div className="msg msg-ai"><div className="typing"><span /><span /><span /></div></div>}
+          <div ref={bottomRef} />
+        </div>
+        <div className="ai-input-wrap">
+          <input className="ai-input" placeholder="Ask about SIP, PPF, 80C, NPS, tax regime, home loan EMI…"
+            value={input} onChange={e => setInput(e.target.value)} onKeyDown={e => e.key === "Enter" && ask()} />
+          <button className="ai-btn" onClick={ask} disabled={loading || !input.trim()}>
+            {loading ? "Thinking…" : "Ask"}
+          </button>
+        </div>
+      </div>
+    </>
+  );
+}
+
+export default function App() {
+  const [tab, setTab] = useState(0);
+  const today = new Date().toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" });
+  const views = [<Dashboard />, <Budget />, <Investments />, <Guidance />];
+  return (
+    <div className="app">
+      <style>{style}</style>
+      <div className="noise" /><div className="glow" /><div className="glow2" />
+      <header className="header">
+        <div className="logo">Dhana<span>Raksha</span></div>
+        <div className="header-right">
+          <div className="date-badge">{today}</div>
+          <div className="avatar">AR</div>
+        </div>
+      </header>
+      <nav className="nav">
+        {TABS.map((t, i) => (
+          <button key={i} className={`nav-btn${tab === i ? " active" : ""}`} onClick={() => setTab(i)}>{t}</button>
+        ))}
+      </nav>
+      <main className="main">{views[tab]}</main>
+    </div>
+  );
+}
